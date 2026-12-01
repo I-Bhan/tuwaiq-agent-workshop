@@ -1,5 +1,6 @@
 
 import json
+import re
 import time
 from datetime import datetime
 
@@ -25,6 +26,8 @@ Rules:
 - Use calculate_print_cost for filament costs and calculate_profit for profit calculations. Ask for missing values; do not invent prices or costs.
 - When electricity is included, ask for duration if missing. In SAR, calculate_print_cost can assume the Saudi residential first-tier electricity rate; disclose its assumptions. For other currencies, ask for the electricity price. Use measured average power when given, or pass printer and material to calculate_print_cost for an available preset. If no preset is available, ask for average power. Never substitute rated maximum power. State when an estimate is used. Pass the total cost to calculate_profit when asked for profit, and explain excluded costs.
 - Use check_material_compatibility for supported printer and material combinations, and include its manufacturer source in your answer. Search the documents for cited passages when available.
+- Use calculate_production for multiple identical parts, and state its assumptions and excluded costs.
+- Use diagnose_print_issue for print problems. Its sources are general guidance and suggest possible causes only. Cite returned ids like [print_troubleshooting.md#0] and do not claim a confirmed diagnosis.
 Reply with ONE JSON object and nothing else:
 - tool call: {"tool": "<tool name>", "args": {...}}
 - answer:    {"answer": "<your answer>"}
@@ -142,6 +145,17 @@ def run_conversation(question, *, system_prompt, history, max_steps, chat, parse
 def run_agent(question, history=None):
     """Answer one question with the tools. Pass result["history"] to ask a follow-up."""
     recent_history = (history or [])[-2 * config.MAX_HISTORY_TURNS:]
+    retrieved_ids = set()
+
+    def record_sources(action, output, step, result):
+        if action["tool"] == "search_docs":
+            retrieved_ids.update(re.findall(r"\[([^\[\]]+?#\d+)\]", output))
+        elif action["tool"] == "diagnose_print_issue":
+            try:
+                data = json.loads(output)
+            except (TypeError, ValueError):
+                return
+            retrieved_ids.update(source["id"] for source in data.get("sources", []) if "id" in source)
 
     def should_stop(started, result):
         # TODO 6: return "timeout" when the configured task limit has elapsed.
@@ -166,6 +180,7 @@ def run_agent(question, history=None):
         run_tool=execute_tool,
         log_event=log_event,
         should_stop=should_stop,
+        on_tool=record_sources,
         history_for_result=history or [],
         unfinished_answer=lambda stopped: (
             f"Sorry, I could not finish this question (stopped: {stopped})."
@@ -173,9 +188,9 @@ def run_agent(question, history=None):
     )
     # Only real chunk ids count as sources. Without a search there is nothing to cite, so the index is not
     # needed: the agent can answer calculator and deadline questions before rag.py is written.
-    searched = "search_docs" in result["tools_used"]
+    searched = bool(retrieved_ids)
     try:
-        known_ids = {chunk["id"] for chunk in rag.get_store()["chunks"]} if searched else set()
+        known_ids = {chunk["id"] for chunk in rag.get_store()["chunks"]} & retrieved_ids if searched else set()
     except NotImplementedError:  # rag.py is not written yet: no index, so no sources
         known_ids = set()
     result["sources"] = answer.cited_sources(result["answer"], known_ids)

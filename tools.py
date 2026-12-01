@@ -16,8 +16,10 @@ conversation loop lives in agent.py and calls the registry helpers defined here.
 """
 import ast
 import csv
+import json
 import math
 import operator
+import re
 from datetime import date, datetime
 
 import answer
@@ -151,6 +153,58 @@ def calculate_profit(total_cost, sale_price):
     return f"Profit: {profit:.2f}; profit margin: {margin:.2f}%. Values use the same currency as the inputs."
 
 
+def calculate_production(quantity, weight_per_part_g, hours_per_part, spool_price, spool_weight_g, sale_price):
+    """Estimate a production run assuming sequential, identical prints and no waste."""
+    values = (weight_per_part_g, hours_per_part, spool_price, spool_weight_g, sale_price)
+    if type(quantity) is not int or quantity <= 0:
+        raise ValueError("quantity must be a positive whole number.")
+    if any(not math.isfinite(value) or value < 0 for value in values) or spool_weight_g == 0:
+        raise ValueError("Values must be finite and nonnegative; spool weight must be greater than zero.")
+    total_weight = quantity * weight_per_part_g
+    hours = quantity * hours_per_part
+    material_cost = total_weight / spool_weight_g * spool_price
+    revenue = quantity * sale_price
+    profit = revenue - material_cost
+    if any(not math.isfinite(value) for value in (total_weight, hours, material_cost, revenue, profit)):
+        raise ValueError("The supplied values produce numbers that are too large.")
+    return {
+        "quantity": quantity,
+        "filament_g": round(total_weight, 3),
+        "spools_required": math.ceil(total_weight / spool_weight_g),
+        "production_hours": round(hours, 3),
+        "material_cost": round(material_cost, 2),
+        "revenue": round(revenue, 2),
+        "estimated_profit": round(profit, 2),
+        "currency": "same currency as input prices",
+        "assumptions": "Sequential identical prints; no waste, electricity, labor, fees, or other costs. Spool count assumes full spools.",
+    }
+
+
+def diagnose_print_issue(printer, material, issue):
+    """Retrieve general troubleshooting passages and return possible evidence, not a diagnosis."""
+    if not all(value.strip() for value in (printer, material, issue)):
+        raise ValueError("Provide a printer, material and issue.")
+    topics = (
+        (r"stringing|oozing|hairy|خيوط|تنسيل", "stringing"),
+        (r"warping|warp|lifting corners|التواء|انحناء", "warping"),
+        (r"adhesion|not stick|not adher|first layer|الطبقة الأولى|التصاق", "adhesion"),
+        (r"under[- ]extrusion|underextrusion|weak extrusion|نقص البثق", "under-extrusion"),
+        (r"layer shift|shifting layers|shifted layers|انزياح الطبقات", "layer shifting"),
+    )
+    topic = next((name for pattern, name in topics if re.search(pattern, issue.lower())), None)
+    if topic is None:
+        return {"status": "unknown", "message": "No relevant troubleshooting evidence found. Ask for more detail.", "sources": []}
+    store = rag.get_store()
+    hits = rag.search(store, f"3D printing {topic} troubleshooting causes and checks", k=len(store["chunks"]))
+    hits = [hit for hit in hits if hit["source"] == "print_troubleshooting.md"
+            and topic in hit["text"].lower()][:config.TOP_K]
+    if not hits:
+        return {"status": "unknown", "message": "No relevant troubleshooting evidence found. Ask for more detail.", "sources": []}
+    return {"status": "possible_causes", "printer": printer, "material": material, "issue": issue,
+            "message": "General guidance only. These are possible causes; the printer-specific cause is not confirmed.",
+            "sources": [{"id": hit["id"], "text": hit["text"]} for hit in hits]}
+
+
 def check_material_compatibility(printer, material):
     """Return documented general material ratings for supported printer models."""
     printer_name = " ".join(printer.lower().replace("-", " ").split())
@@ -202,6 +256,16 @@ TOOLS = {
         "function": check_material_compatibility,
         "description": "Look up documented general PLA, PETG or ABS compatibility for Bambu Lab A1 Combo or Creality K1C. Returns the manufacturer source.",
         "args": {"printer": str, "material": str},
+    },
+    "calculate_production": {
+        "function": calculate_production,
+        "description": "Estimate material, spools, sequential production time, material cost, revenue and profit for identical parts. Excludes waste, electricity and other costs. Ask for missing inputs. All prices must use the same currency.",
+        "args": {"quantity": int, "weight_per_part_g": float, "hours_per_part": float, "spool_price": float, "spool_weight_g": float, "sale_price": float},
+    },
+    "diagnose_print_issue": {
+        "function": diagnose_print_issue,
+        "description": "Retrieve cited general troubleshooting guidance for an issue. Provide printer, material and issue (English search terms if needed). Explain possible causes, avoid a definite diagnosis, and cite returned chunk ids.",
+        "args": {"printer": str, "material": str, "issue": str},
     },
 }
 
@@ -260,6 +324,7 @@ def run_tool(call):
     so the agent can read them instead of crashing."""
     tool = TOOLS[call["tool"]]
     try:
-        return str(tool["function"](**call["args"]))
+        output = tool["function"](**call["args"])
+        return json.dumps(output, ensure_ascii=False, allow_nan=False) if isinstance(output, dict) else str(output)
     except Exception as e:
         return f"Error from {call['tool']}: {e}"
