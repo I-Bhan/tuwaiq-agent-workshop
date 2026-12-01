@@ -19,7 +19,9 @@ SYSTEM_PROMPT = """You are a helpful assistant. Use the tools to answer question
 
 Rules:
 - Use a tool when it helps; otherwise answer directly.
-
+-Call search_docs before answering a document question.
+-Cite sources like [01-05_Attendance_And_Withdrawal.txt#3].
+-Answer "{i_dont_know}" when the tools cannot help.
 Reply with ONE JSON object and nothing else:
 - tool call: {"tool": "<tool name>", "args": {...}}
 - answer:    {"answer": "<your answer>"}
@@ -40,6 +42,8 @@ def parse_reply(text):
     if not isinstance(data, dict):
         raise ValueError("your JSON must be an object")
     # TODO 4: also require an "answer" or a "tool" key.
+    if "answer" not in data and "tool" not in data:
+        raise ValueError("Missing answer or tool key")
     return data
 
 
@@ -50,6 +54,8 @@ def log_event(event, **details):
     config.LOG_FILE.parent.mkdir(exist_ok=True)
     record = {"time": datetime.now().isoformat(timespec="seconds"), "event": event, **details}
     # TODO 5: append json.dumps(record) as one line to config.LOG_FILE.
+    with open(config.LOG_FILE, "a") as log:
+        append_record=log.write(json.dumps(record) + "\n")
 
 
 def run_conversation(question, *, system_prompt, history, max_steps, chat, parse_reply,
@@ -136,11 +142,15 @@ def run_agent(question, history=None):
 
     def should_stop(started, result):
         # TODO 6: return "timeout" when the configured task limit has elapsed.
+        if time.monotonic() - started >= config.AGENT_TIMEOUT_SECONDS:
+            return "timeout"
+
         return None
 
     def execute_tool(action):
         # TODO 7: run the validated tool and return its output to the shared loop.
-        raise NotImplementedError("TODO 7: run the validated tool and return its output")
+        result=tools.run_tool(action)
+        return result
 
     result = run_conversation(
         question,
@@ -167,3 +177,19 @@ def run_agent(question, history=None):
         known_ids = set()
     result["sources"] = answer.cited_sources(result["answer"], known_ids)
     return result
+
+
+def main():
+    """Read one question from the terminal and print the answer."""
+    try:
+        question = input("Ask: ").strip()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return
+
+    if question:
+        print(run_agent(question)["answer"])
+
+
+if __name__ == "__main__":
+    main()

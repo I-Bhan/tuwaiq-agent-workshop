@@ -133,11 +133,30 @@ def describe_tools():
 
 
 def validate_call(call):
-    """Check a tool call from the LLM before we run it.
-    Returns None when it is fine, or an error message the LLM can read and fix."""
-    # TODO (Session 1): check the tool name, that args is a dict, and that the arguments match TOOLS
-    return None  # no checks yet: every call is accepted
+    if not isinstance(call, dict):
+        return "Tool call must be a JSON object."
 
+    name = call.get("tool")
+    if not isinstance(name, str) or name not in TOOLS:
+        return f"Unknown tool: {name!r}."
+
+    args = call.get("args")
+    if not isinstance(args, dict):
+        return "'args' must be a JSON object."
+
+    expected = TOOLS[name]["args"]
+
+    for arg, expected_type in expected.items():
+        if arg not in args:
+            return f"Missing required argument: {arg}."
+        if not isinstance(args[arg], expected_type):
+            return f"Argument '{arg}' must be {expected_type.__name__}."
+
+    for arg in args:
+        if arg not in expected:
+            return f"Unexpected argument: {arg}."
+
+    return None
 
 def run_tool(call):
     """Run one (already validated) tool call. Errors inside the tool come back as text,

@@ -51,10 +51,11 @@ def format_passages(passages):
         Each transcript costs SAR 11.50 ...
     An empty list gives "".
     """
-    # 1. For n, passage in enumerate(passages, start=1):
-    #      block = f"[{n}] (source: {passage['source']}, chunk {passage['chunk']})\n{passage['text']}"
-    # 2. Return "\n\n".join(blocks).
-    raise NotImplementedError("write format_passages()")
+    blocks = []
+    for n, passage in enumerate(passages, start=1):
+        block = f"[{n}] (source: {passage['source']}, chunk {passage['chunk']})\n{passage['text']}"
+        blocks.append(block)
+    return "\n\n".join(blocks)
 
 
 # ---------------------------------------------------------------- Lab 2: prompt + LLM
@@ -102,15 +103,16 @@ def extract_citations(answer_text, passages):
     "n" is an int. A number with no passage (0, or bigger than len(passages)) is NOT in the list: print
     the warning below for it instead, because the model made it up.
     """
-    # 1. numbers = dict.fromkeys(int(n) for n in re.findall(r"\[(\d+)\]", answer_text))   (in order, no repeats)
-    # 2. For each n: if not 1 <= n <= len(passages):
-    #        print(f"Warning: the answer cites [{n}], but there are only {len(passages)} passages: "
-    #              "the model made it up.")
-    #    and go on to the next number.
-    # 3. Otherwise passage = passages[n - 1] (lists start at 0, citations at 1); append
-    #    {"n": n, "source": passage["source"], "chunk": passage["chunk"]}.
-    # 4. Return the list.
-    raise NotImplementedError("write extract_citations()")
+    numbers = dict.fromkeys(int(n) for n in re.findall(r"\[(\d+)\]", answer_text))
+    citations = []
+    for n in numbers:
+        if not 1 <= n <= len(passages):
+            print(f"Warning: the answer cites [{n}], but there are only {len(passages)} passages: "
+                  "the model made it up.")
+            continue
+        passage = passages[n - 1]
+        citations.append({"n": n, "source": passage["source"], "chunk": passage["chunk"]})
+    return citations
 
 
 # ---------------------------------------------------------------- the fix: answer() with two layers of honesty
@@ -123,12 +125,19 @@ def answer(question, k=None):
     Returns: a dict with exactly these keys (mini_test, diagnose, the smoke test and the chat use them):
         {"answer": str, "citations": [ {"n", "source", "chunk"}, ... ], "passages": [the passages used]}
     """
-    # 1. passages = search_docs(question, k)
-    # 2. Layer 1: keep only the passages with passage["score"] >= config.MIN_SCORE (read it here, every call).
-    #    If none are left: return {"answer": I_DONT_KNOW, "citations": [], "passages": []} WITHOUT calling the LLM.
-    # 3. reply = llm(build_prompt(question, passages))      (with the kept passages only)
-    # 4. Return {"answer": reply, "citations": extract_citations(reply, passages), "passages": passages}.
-    raise NotImplementedError("write answer()")
+    passages = search_docs(question, k)
+    
+    # Layer 1: filter by score threshold
+    filtered_passages = [p for p in passages if p["score"] >= config.MIN_SCORE]
+    if not filtered_passages:
+        return {"answer": I_DONT_KNOW, "citations": [], "passages": []}
+    
+    reply = llm(build_prompt(question, filtered_passages))
+    return {
+        "answer": reply,
+        "citations": extract_citations(reply, filtered_passages),
+        "passages": filtered_passages
+    }
 
 
 # ---------------------------------------------------------------- mini-test: does our assistant pass?
