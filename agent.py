@@ -22,6 +22,9 @@ Rules:
 -Call search_docs before answering a document question.
 -Cite sources like [01-05_Attendance_And_Withdrawal.txt#3].
 -Answer "{i_dont_know}" when the tools cannot help.
+- Use calculate_print_cost for filament costs and calculate_profit for profit calculations. Ask for missing values; do not invent prices or costs.
+- When electricity is included, ask for duration if missing. In SAR, calculate_print_cost can assume the Saudi residential first-tier electricity rate; disclose its assumptions. For other currencies, ask for the electricity price. Use measured average power when given, or pass printer and material to calculate_print_cost for an available preset. If no preset is available, ask for average power. Never substitute rated maximum power. State when an estimate is used. Pass the total cost to calculate_profit when asked for profit, and explain excluded costs.
+- Use check_material_compatibility for supported printer and material combinations, and include its manufacturer source in your answer. Search the documents for cited passages when available.
 Reply with ONE JSON object and nothing else:
 - tool call: {"tool": "<tool name>", "args": {...}}
 - answer:    {"answer": "<your answer>"}
@@ -180,13 +183,22 @@ def run_agent(question, history=None):
 
 
 def main():
-    """Read one question from the terminal and print the answer."""
+    """Read a question until a blank line, then print the answer."""
+    print("Enter your question. Press Enter on an empty line to send.")
+    lines = []
     try:
-        question = input("Ask: ").strip()
-    except (EOFError, KeyboardInterrupt):
+        while True:
+            line = input("Ask: " if not lines else "... ")
+            if not line.strip():
+                break
+            lines.append(line)
+    except EOFError:
+        print()
+    except KeyboardInterrupt:
         print()
         return
 
+    question = "\n".join(lines).strip()
     if question:
         print(run_agent(question)["answer"])
 
