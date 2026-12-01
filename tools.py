@@ -16,6 +16,7 @@ conversation loop lives in agent.py and calls the registry helpers defined here.
 """
 import ast
 import csv
+import math
 import operator
 from datetime import date, datetime
 
@@ -98,6 +99,77 @@ def get_deadline(name):
     return f"{row['name']}: {day:%A %d %B %Y} ({days_left} days from today).{note}"
 
 
+def calculate_print_cost(weight_g, spool_weight_g, spool_price,
+                         print_hours=None, average_watts=None, electricity_price_per_kwh=None,
+                         printer=None, material=None):
+    """Calculate filament cost and, when supplied, estimated electricity cost."""
+    values = (weight_g, spool_weight_g, spool_price)
+    if any(not math.isfinite(value) for value in values):
+        raise ValueError("Values must be finite numbers.")
+    if weight_g < 0 or spool_price < 0 or spool_weight_g <= 0:
+        raise ValueError("Weight and price cannot be negative; spool weight must be greater than zero.")
+    filament_cost = weight_g / spool_weight_g * spool_price
+    electricity_inputs = (print_hours, average_watts, electricity_price_per_kwh, printer, material)
+    if all(value is None for value in electricity_inputs):
+        return (f"Filament cost: {filament_cost:.2f} (in the same currency as spool_price). "
+                "Electricity, waste, and other costs are not included.")
+    price_note = ""
+    if electricity_price_per_kwh is None and print_hours is not None:
+        electricity_price_per_kwh = 0.21 if date.today() >= date(2027, 1, 1) else 0.18
+        price_note = (f" Assumed Saudi residential first-tier electricity rate: {electricity_price_per_kwh:.2f} "
+                      "SAR/kWh, excluding VAT and fixed charges. Actual tariff depends on consumption and customer category; "
+                      "provide your own rate to change the estimate.")
+    estimate_note = ""
+    if average_watts is None and printer and material:
+        name = " ".join(printer.lower().replace("-", " ").split())
+        if name in ("a1", "a1 combo", "bambu a1", "bambu lab a1", "bambu lab a1 combo", "bambu a1 combo") and material.strip().upper() == "PLA":
+            average_watts = 95
+            estimate_note = (" Estimated 95 W for A1 printing PLA at 220 V, reported in a community post "
+                             "quoting Bambu Lab documentation: https://forum.bambulab.com/t/power-consumption-for-a1-printer/92095/14")
+        else:
+            raise ValueError("No average power estimate is available for this printer and material; provide average_watts.")
+    if any(value is None for value in (print_hours, average_watts, electricity_price_per_kwh)):
+        raise ValueError("To estimate electricity cost, provide print_hours, average_watts, and electricity_price_per_kwh.")
+    if any(not math.isfinite(value) or value < 0 for value in (print_hours, average_watts, electricity_price_per_kwh)):
+        raise ValueError("Electricity inputs must be finite, nonnegative numbers.")
+    energy_kwh = print_hours * average_watts / 1000
+    electricity_cost = energy_kwh * electricity_price_per_kwh
+    total = filament_cost + electricity_cost
+    return (f"Filament cost: {filament_cost:.2f}; estimated electricity: {energy_kwh:.3f} kWh, "
+            f"cost {electricity_cost:.2f}; total: {total:.2f} in the same currency as the inputs. "
+            "Waste and other costs are not included." + price_note + estimate_note)
+
+
+def calculate_profit(total_cost, sale_price):
+    """Calculate profit and profit margin from total cost and sale price."""
+    if not math.isfinite(total_cost) or not math.isfinite(sale_price):
+        raise ValueError("Values must be finite numbers.")
+    if total_cost < 0 or sale_price <= 0:
+        raise ValueError("Total cost must be nonnegative and sale price must be greater than zero.")
+    profit = sale_price - total_cost
+    margin = profit / sale_price * 100
+    return f"Profit: {profit:.2f}; profit margin: {margin:.2f}%. Values use the same currency as the inputs."
+
+
+def check_material_compatibility(printer, material):
+    """Return documented general material ratings for supported printer models."""
+    printer_name = " ".join(printer.lower().replace("-", " ").split())
+    material_name = material.strip().upper()
+    if printer_name in ("a1", "a1 combo", "bambu a1", "bambu lab a1", "bambu lab a1 combo", "bambu a1 combo"):
+        ratings = {"PLA": "ideal", "PETG": "ideal", "ABS": "not recommended"}
+        source = "https://cdn1.bambulab.com/documentation/quick-start-b5f1a684f77/A1%20Combo%20Quick%20Start_V0%28EN%29.pdf#page=30"
+        model = "Bambu Lab A1 Combo"
+    elif printer_name in ("k1c", "creality k1c"):
+        ratings = {"PLA": "listed as supported", "PETG": "listed as supported", "ABS": "listed as supported"}
+        source = "https://cdn.creality.com/ow/official/8d7f37c1-06b3-481a-a051-c0369ffdacb8.pdf#page=5"
+        model = "Creality K1C"
+    else:
+        return "No documented compatibility information is available for this printer."
+    if material_name not in ratings:
+        return f"No documented compatibility information is available for {material} on {model}."
+    return f"{model}: {material_name} is {ratings[material_name]}. Manufacturer source: {source}"
+
+
 # ---------------------------------------------------------------- the registry
 TOOLS = {
     "search_docs": {
@@ -115,6 +187,22 @@ TOOLS = {
         "description": "Look up the date of a named deadline or event, and how many days are left.",
         "args": {"name": str},
     },
+    "calculate_print_cost": {
+        "function": calculate_print_cost,
+        "description": "Calculate filament cost. For electricity include print_hours and measured average_watts, or printer and material for an available preset. If omitted, electricity price defaults to an assumed Saudi residential first-tier rate in SAR, excluding VAT and fixed charges; disclose the assumption and use only when spool_price is in SAR. For other currencies ask for electricity_price_per_kwh. A1 PLA at 220 V has a 95 W estimate; other combinations need average_watts. Waste is excluded.",
+        "args": {"weight_g": float, "spool_weight_g": float, "spool_price": float},
+        "optional_args": {"print_hours": float, "average_watts": float, "electricity_price_per_kwh": float, "printer": str, "material": str},
+    },
+    "calculate_profit": {
+        "function": calculate_profit,
+        "description": "Calculate profit and profit margin from total cost and sale price. Ask for both values in the same currency.",
+        "args": {"total_cost": float, "sale_price": float},
+    },
+    "check_material_compatibility": {
+        "function": check_material_compatibility,
+        "description": "Look up documented general PLA, PETG or ABS compatibility for Bambu Lab A1 Combo or Creality K1C. Returns the manufacturer source.",
+        "args": {"printer": str, "material": str},
+    },
 }
 
 
@@ -122,7 +210,9 @@ def describe_registry(registry):
     """Describe any registry with the standard tool metadata shape."""
     lines = []
     for name, tool in registry.items():
-        args = ", ".join(f"{arg}: {kind.__name__}" for arg, kind in tool["args"].items())
+        required = [f"{arg}: {kind.__name__}" for arg, kind in tool["args"].items()]
+        optional = [f"{arg}: {kind.__name__} (optional)" for arg, kind in tool.get("optional_args", {}).items()]
+        args = ", ".join(required + optional)
         lines.append(f"- {name}({args}): {tool['description']}")
     return "\n".join(lines)
 
@@ -145,15 +235,22 @@ def validate_call(call):
         return "'args' must be a JSON object."
 
     expected = TOOLS[name]["args"]
+    optional = TOOLS[name].get("optional_args", {})
 
     for arg, expected_type in expected.items():
         if arg not in args:
             return f"Missing required argument: {arg}."
-        if not isinstance(args[arg], expected_type):
+
+    for arg, expected_type in {**expected, **optional}.items():
+        if arg not in args:
+            continue
+        if expected_type is float and type(args[arg]) in (int, float):
+            continue
+        if not isinstance(args[arg], expected_type) or isinstance(args[arg], bool):
             return f"Argument '{arg}' must be {expected_type.__name__}."
 
     for arg in args:
-        if arg not in expected:
+        if arg not in expected and arg not in optional:
             return f"Unexpected argument: {arg}."
 
     return None
