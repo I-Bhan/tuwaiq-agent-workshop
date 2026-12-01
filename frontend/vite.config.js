@@ -5,5 +5,5 @@ import react from "@vitejs/plugin-react";
 // `npm run build` writes frontend/dist, which chat_server.py serves directly.
 export default defineConfig({
   plugins: [react()],
-  server: { proxy: { "/api": "http://localhost:8000" } },
+  server: { proxy: { "/api": process.env.MAKER_API_URL || "http://127.0.0.1:8000" } },
 });

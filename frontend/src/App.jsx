@@ -8,9 +8,10 @@ const suggestions = [
 ];
 
 function AnswerText({ text }) {
-  const parts = String(text).split(/(\[[^\]]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s)]+)/g);
+  const parts = String(text).split(/(\[[^\]]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s)]+|\*\*[^*\n]+\*\*)/g);
   return <div className="answer-text" dir="auto">{parts.map((part, index) => {
     const markdown = part.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+    if (/^\*\*[^*\n]+\*\*$/.test(part)) return <strong key={index}>{part.slice(2, -2)}</strong>;
     if (markdown) return <a key={index} href={markdown[2]} target="_blank" rel="noreferrer">{markdown[1]}</a>;
     if (/^https?:\/\//.test(part)) return <a key={index} href={part} target="_blank" rel="noreferrer">{part}</a>;
     return part;
