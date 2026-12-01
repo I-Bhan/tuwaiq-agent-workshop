@@ -1,261 +1,96 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion, MotionConfig } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
 
-// All the text on the page, in one place.
-const t = {
-  welcomeTo: "Welcome to",
-  appName: "KFUPM Assistant",
-  intro: "Ask about rules, courses, grading or deadlines. Answers come only from KFUPM documents, with sources.",
-  placeholder: "Ask about KFUPM...",
-  sources: "Sources",
-  send: "Send",
-  error: "Error: ",
-  searching: "Searching the documents",
-};
-
-const SUGGESTIONS = [
-  "How many hours is one credit?",
-  "What counts as academic dishonesty?",
-  "When does the add/drop period end?",
+const suggestions = [
+  { icon: "◇", title: "Material compatibility", text: "Is ABS recommended for the Bambu Lab A1 Combo?" },
+  { icon: "▦", title: "Estimate print cost", text: "I printed a 28 gram PLA part on an A1 Combo for 4 hours. The 1 kg spool costs 90 SAR. What is the estimated cost including electricity?" },
+  { icon: "⌁", title: "Troubleshoot a print", text: "My Bambu Lab A1 Combo prints PLA with stringing between the parts. What could cause it?" },
+  { icon: "◷", title: "Plan production", text: "I want to print 10 parts. Each weighs 28 grams and takes 2 hours. A 1 kg spool costs 90 SAR, and I will sell each part for 10 SAR. Calculate production and profit." },
 ];
 
-// One soft spring for everything, so all motion feels like the same family.
-const spring = { type: "spring", stiffness: 320, damping: 30, mass: 0.8 };
+function AnswerText({ text }) {
+  const parts = String(text).split(/(\[[^\]]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s)]+)/g);
+  return <div className="answer-text" dir="auto">{parts.map((part, index) => {
+    const markdown = part.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+    if (markdown) return <a key={index} href={markdown[2]} target="_blank" rel="noreferrer">{markdown[1]}</a>;
+    if (/^https?:\/\//.test(part)) return <a key={index} href={part} target="_blank" rel="noreferrer">{part}</a>;
+    return part;
+  })}</div>;
+}
 
 export default function App() {
-  const [messages, setMessages] = useState([]); // {id, role: "user"|"bot", text, sources, seconds, tools, error}
-  const [history, setHistory] = useState([]); // the agent's memory, sent back with each question
+  const [messages, setMessages] = useState([]);
+  const [history, setHistory] = useState([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const endRef = useRef(null);
   const inputRef = useRef(null);
-  const chatting = messages.length > 0;
-
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, busy]);
+  const busyRef = useRef(false);
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages, busy]);
 
   async function ask(question) {
-    if (!question.trim() || busy) return;
-    setInput("");
-    setMessages((m) => [...m, { id: crypto.randomUUID(), role: "user", text: question }]);
+    const clean = question.trim();
+    if (!clean || busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
+    setInput("");
+    setMessages(current => [...current, { id: crypto.randomUUID(), role: "user", text: clean }]);
     try {
-      const res = await fetch("/api/chat", {
+      const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, history }),
+        body: JSON.stringify({ question: clean, history }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || res.statusText);
-      setHistory(data.history);
-      setMessages((m) => [...m, { id: crypto.randomUUID(), role: "bot", text: data.answer,
-        sources: data.sources, seconds: data.seconds, tools: data.tools }]);
-    } catch (e) {
-      setMessages((m) => [...m, { id: crypto.randomUUID(), role: "bot", text: t.error + e.message, error: true }]);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "The request failed.");
+      setHistory(data.history || []);
+      setMessages(current => [...current, {
+        id: crypto.randomUUID(), role: "assistant", text: data.answer,
+        sources: data.sources || [], tools: data.tools || [], seconds: data.seconds,
+      }]);
+    } catch (error) {
+      setMessages(current => [...current, {
+        id: crypto.randomUUID(), role: "assistant", error: true,
+        text: "Could not reach the assistant. Check that the server is running and try again.",
+      }]);
     } finally {
+      busyRef.current = false;
       setBusy(false);
       inputRef.current?.focus();
     }
   }
-
-  return (
-    <MotionConfig reducedMotion="user">
-      <div className="app">
-        {/* Decorative stripes, like the KFUPM Student App. They step back once a conversation starts. */}
-        <motion.div className="stripes stripes-top" animate={{ opacity: chatting ? 0.35 : 1 }} transition={{ duration: 0.6 }}>
-          <Stripes seed={7} cols={20} color="var(--teal-light)" />
-        </motion.div>
-        <motion.div className="stripes stripes-bottom" animate={{ opacity: chatting ? 0.12 : 1 }} transition={{ duration: 0.6 }}>
-          <Stripes seed={3} cols={22} color="var(--teal-dark)" delay={0.25} />
-        </motion.div>
-
-        <header>
-          <AnimatePresence>
-            {chatting && (
-              <motion.span className="brand" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }} transition={spring}>
-                {t.appName}
-              </motion.span>
-            )}
-          </AnimatePresence>
-        </header>
-
-        <main className="chat">
-          <AnimatePresence mode="popLayout">
-            {!chatting && <Welcome key="welcome" onPick={ask} />}
-          </AnimatePresence>
-
-          <AnimatePresence initial={false}>
-            {messages.map((m) => <Message key={m.id} msg={m} />)}
-            {busy && <Typing key="typing" label={t.searching} />}
-          </AnimatePresence>
+  function newChat() {
+    if (busyRef.current) return;
+    setMessages([]); setHistory([]); setInput(""); inputRef.current?.focus();
+  }
+  return <div className="app">
+    <header className="topbar">
+      <div className="brand"><span className="brand-mark">M</span><div><strong>Maker<span>Agent</span></strong><small>YOUR 3D PRINTING ASSISTANT</small></div></div>
+      <button className="new-chat" onClick={newChat} disabled={busy}>＋ <span>New chat</span></button>
+    </header>
+    <main className="main">
+      <div className="conversation">
+        {!messages.length ? <section className="welcome">
+          <div className="eyebrow"><span className="spark">✦</span> YOUR PRINTING COMPANION</div>
+          <h1>Make your next<br /><span>print a better one.</span></h1>
+          <p className="lead">Get clear answers about materials, print settings, troubleshooting, and costs—all in one place.</p>
+          <div className="section-heading"><h2>What can I help you with?</h2><span>Choose a question to get started</span></div>
+          <div className="suggestions">{suggestions.map(item => <button key={item.title} onClick={() => ask(item.text)} disabled={busy}><span className="suggest-icon">{item.icon}</span><span><strong>{item.title}</strong><small>{item.text}</small></span><span className="suggest-plus">+</span></button>)}</div>
+        </section> : <section className="messages" aria-live="polite">
+          {messages.map(message => <article className={"message " + message.role + (message.error ? " error" : "")} key={message.id}>
+            <div className="avatar">{message.role === "user" ? "Y" : "M"}</div><div className="message-body">
+              <div className="message-label">{message.role === "user" ? "You" : "Maker Agent"}</div><AnswerText text={message.text} />
+              {message.sources?.length > 0 && <details className="source-details"><summary>Sources ({message.sources.length})</summary>{message.sources.map(source => <div className="source" key={source.id}><strong>{source.id}</strong><AnswerText text={source.text} /></div>)}</details>}
+              {message.seconds !== undefined && <div className="message-meta">{message.seconds} sec {message.tools?.length ? " · " + message.tools.join(" · ") : ""}</div>}
+            </div></article>)}
+          {busy && <div className="working" role="status"><span className="spinner" /> Finding the answer...</div>}
           <div ref={endRef} />
-        </main>
-
-        <motion.form
-          className="composer"
-          initial={{ y: 30, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ ...spring, delay: 0.2 }}
-          onSubmit={(e) => { e.preventDefault(); ask(input); }}
-        >
-          <input
-            ref={inputRef}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder={t.placeholder}
-            dir="auto"
-            autoFocus
-          />
-          <motion.button
-            type="submit"
-            disabled={busy || !input.trim()}
-            whileHover={{ y: -1 }}
-            whileTap={{ scale: 0.95 }}
-            transition={spring}
-          >
-            {t.send}
-          </motion.button>
-        </motion.form>
+        </section>}
       </div>
-    </MotionConfig>
-  );
-}
-
-// Slanted bars in broken segments, drawn from a fixed seed so they look the same on every visit.
-function Stripes({ seed, cols, color, delay = 0 }) {
-  const bars = useMemo(() => {
-    let s = seed;
-    const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
-    const out = [];
-    for (let c = 0; c < cols; c++) {
-      let y = Math.round(rnd() * 120);
-      const segments = 1 + Math.floor(rnd() * 3);
-      for (let k = 0; k < segments; k++) {
-        const h = 60 + Math.round(rnd() * 160);
-        out.push({ x: 40 + c * 22, y, h, w: rnd() > 0.7 ? 14 : 9, col: c });
-        y += h + 8 + Math.round(rnd() * 18);
-      }
-    }
-    return out;
-  }, [seed, cols]);
-
-  return (
-    <svg viewBox={`0 0 ${cols * 22 + 120} 520`} aria-hidden="true">
-      <g transform="skewX(-10) translate(60 0)">
-        {bars.map((b, i) => (
-          <motion.g
-            key={i}
-            initial={{ opacity: 0, y: 60 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1], delay: delay + b.col * 0.035 }}
-          >
-            <rect x={b.x} y={b.y} width={b.w} height={b.h} fill={color} />
-          </motion.g>
-        ))}
-      </g>
-    </svg>
-  );
-}
-
-function Welcome({ onPick }) {
-  return (
-    <motion.div
-      className="welcome"
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -12, transition: { duration: 0.25 } }}
-      transition={{ ...spring, delay: 0.35 }}
-    >
-      <p className="welcome-to">{t.welcomeTo}</p>
-      <h1>{t.appName}</h1>
-      <p className="intro">{t.intro}</p>
-      <motion.div className="suggestions" initial="hidden" animate="show"
-        variants={{ show: { transition: { staggerChildren: 0.08, delayChildren: 0.55 } } }}>
-        {SUGGESTIONS.map((s) => (
-          <motion.button
-            key={s}
-            dir="ltr"
-            variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0, transition: spring } }}
-            whileHover={{ y: -2 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={() => onPick(s)}
-          >
-            {s}
-          </motion.button>
-        ))}
-      </motion.div>
-    </motion.div>
-  );
-}
-
-function Message({ msg }) {
-  const [open, setOpen] = useState(false);
-  const side = msg.role === "user" ? 1 : -1; // slide in from the side the bubble sits on
-  return (
-    <motion.div
-      layout
-      className={`msg ${msg.role}${msg.error ? " error" : ""}`}
-      initial={{ opacity: 0, y: 14, scale: 0.97, x: 12 * side }}
-      animate={{ opacity: 1, y: 0, scale: 1, x: 0 }}
-      transition={spring}
-    >
-      <div className="text" dir="auto">{msg.text}</div>
-
-      {msg.sources?.length > 0 && (
-        <div className="sources">
-          <button className="toggle" onClick={() => setOpen((o) => !o)}>
-            <motion.span animate={{ rotate: open ? 90 : 0 }} transition={spring} className="chev">›</motion.span>
-            {t.sources} ({msg.sources.length})
-          </button>
-          <AnimatePresence initial={false}>
-            {open && (
-              <motion.div
-                className="source-list"
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: "auto", opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
-              >
-                {msg.sources.map((s, i) => (
-                  <motion.div key={s.id} className="src" initial={{ opacity: 0, x: -8 }}
-                    animate={{ opacity: 1, x: 0 }} transition={{ ...spring, delay: 0.05 * i }}>
-                    <b>{s.id}</b>
-                    <span dir="auto">{s.text}</span>
-                  </motion.div>
-                ))}
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-      )}
-
-      {msg.seconds !== undefined && (
-        <div className="meta">{msg.seconds}s{msg.tools?.length ? ` · ${msg.tools.join(", ")}` : ""}</div>
-      )}
-    </motion.div>
-  );
-}
-
-function Typing({ label }) {
-  return (
-    <motion.div
-      className="msg bot typing"
-      initial={{ opacity: 0, y: 10, scale: 0.9 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.15 } }}
-      transition={spring}
-      role="status"
-      aria-label={label}
-    >
-      {[0, 1, 2].map((i) => (
-        <motion.span
-          key={i}
-          animate={{ y: [0, -5, 0], opacity: [0.4, 1, 0.4] }}
-          transition={{ duration: 0.9, repeat: Infinity, delay: i * 0.15, ease: "easeInOut" }}
-        />
-      ))}
-    </motion.div>
-  );
+      <div className="composer-wrap"><form className="composer" onSubmit={event => { event.preventDefault(); ask(input); }}>
+        <label className="sr-only" htmlFor="question">Ask a question</label>
+        <textarea ref={inputRef} id="question" dir="auto" value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); ask(input); } }} placeholder="Ask about your next print..." rows="1" />
+        <button type="submit" disabled={busy || !input.trim()}>Send <span>↑</span></button>
+      </form><div className="composer-foot"><span>Enter to send · Shift + Enter for a new line</span><span>Check sources before printing</span></div></div>
+    </main>
+  </div>;
 }
