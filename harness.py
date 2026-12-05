@@ -78,7 +78,7 @@ BLOCKED_FILES = {".env", ".env.local"}
 
 # RAG-specific policy: the corpus and the evaluation set are read-only. The model may
 # read them, but it may not change the data to make a check pass.
-READ_ONLY_PATHS = ("data", "eval/questions.json")
+READ_ONLY_PATHS = ("Maker_Data", "eval/questions.json")
 
 # The standard checks for this workshop. run_check() returns a compact summary, so a
 # failing run does not flood the context window. ("python" here becomes sys.executable,
@@ -111,11 +111,11 @@ SYSTEM_PROMPT = """You are a senior AI engineer working inside this repository:
 {root}
 
 Your job is to build the RAG system described in README.md. The target:
-- load the documents in data/kfupm_raw (or the folder in CORPUS_DIR),
+- load the documents in Maker_Data (or the folder in CORPUS_DIR),
 - split them into overlapping chunks,
 - embed the chunks and build a searchable index,
 - retrieve the best chunks for a question,
-- answer only from those chunks, with citations like [01-05_Attendance_And_Withdrawal.txt#3],
+- answer only from those chunks, with citations like [print_troubleshooting.md#3],
 - say "I don't know" when the documents do not contain the answer.
 
 Work like an engineer:
@@ -132,7 +132,7 @@ Work like an engineer:
 5. Repeat until the check passes, then stop and summarize.
 
 Rules:
-- Never edit data/ or eval/questions.json: the harness makes them read-only. Never edit tests to make a check pass.
+- Never edit Maker_Data/ or eval/questions.json: the harness makes them read-only. Never edit tests to make a check pass.
 - Never weaken the citation or "I don't know" rules.
 - Keep the code plain Python; do not add a framework.
 - Stay inside {root}. Never read or write outside it.
@@ -166,12 +166,12 @@ Reply: {"answer": "Implemented chunk_text and search in rag.py; the smoke test p
 
 # ---------------------------------------------------------------- workspace guard
 # TODO (Explore, no code changes): Trace resolve_path() for "agent.py", "../outside.txt",
-# ".env", and a write to "data/deadlines.csv". Which guard rejects each unsafe path?
+# ".env", and a write to "Maker_Data/print_troubleshooting.md". Which guard rejects each unsafe path?
 # From PowerShell at the repo root, try each separately; rejected paths raise ValueError:
 #   python -c "import harness; print(harness.resolve_path('agent.py'))"
 #   python -c "import harness; print(harness.resolve_path('../outside.txt'))"
 #   python -c "import harness; print(harness.resolve_path('.env'))"
-#   python -c "import harness; print(harness.resolve_path('data/deadlines.csv', write=True))"
+#   python -c "import harness; print(harness.resolve_path('Maker_Data/print_troubleshooting.md', write=True))"
 def resolve_path(filename, write=False):
     """Turn a model-supplied path into an absolute path inside WORKSPACE.
     Raises ValueError for anything that escapes the repository, points at secrets, or

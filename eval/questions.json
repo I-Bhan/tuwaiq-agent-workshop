@@ -1,83 +1,37 @@
 [
   {
-    "id": "q1",
-    "question": "What is the minimum course load for an undergraduate student in a regular semester?",
-    "expected_answer": "13 credit hours (since term 242; it used to be 12).",
-    "source": "01-04_The_Academic_Levels_System|28_Minimum_Load_13_Credit_Hours",
-    "keywords": [
-      "13"
-    ]
+    "id": "m1",
+    "question": "According to the troubleshooting reference, what does stringing look like on a printed part?",
+    "expected_answer": "Fine threads between printed features.",
+    "source": "print_troubleshooting",
+    "keywords": ["threads|strands"]
   },
   {
-    "id": "q3",
-    "question": "What share of unexcused absences leads to a DN grade in a course?",
-    "expected_answer": "More than 20% of the scheduled lecture and lab sessions.",
-    "source": "01-05_Attendance_And_Withdrawal",
-    "keywords": [
-      "20"
-    ]
+    "id": "m2",
+    "question": "Which material does Bambu Lab rate as not recommended for the A1?",
+    "expected_answer": "ABS is not recommended for the A1.",
+    "source": "bambu_lab_a1_combo",
+    "keywords": ["ABS"]
   },
   {
-    "id": "q4",
-    "question": "What cumulative GPA is needed for Highest Honors at graduation?",
-    "expected_answer": "A cumulative GPA above 3.85 (from term 282).",
-    "source": "01-11_Examinations_And_Grades|26_Honors_Revision_Notice",
-    "keywords": [
-      "3.85"
-    ]
+    "id": "m3",
+    "question": "What is the A1 printer's build volume in millimeters?",
+    "expected_answer": "256 x 256 x 256 mm.",
+    "source": "bambu_lab_a1_combo",
+    "keywords": ["256"]
   },
   {
-    "id": "q5",
-    "question": "When is the club fair?",
-    "expected_answer": "Thursday 19 November 2026.",
-    "source": "tool:get_deadline",
-    "keywords": [
-      "19",
-      "November|Nov"
-    ]
+    "id": "m4",
+    "question": "A 25 g print uses a 1000 g filament spool costing 80 SAR. What is the filament cost?",
+    "expected_answer": "2.00 SAR, excluding electricity and other costs.",
+    "source": "tool:calculate_print_cost",
+    "keywords": ["2.00|2 SAR|2 riyals"]
   },
   {
-    "id": "q6",
-    "question": "A course costs 1275 SAR per credit hour. How much do 17 credit hours cost?",
-    "expected_answer": "21,675 SAR (1275 x 17).",
-    "source": "tool:calculator",
-    "keywords": [
-      "21675|21,675|21 675"
-    ]
-  },
-  {
-    "id": "q7",
-    "question": "How much is the parking fee for students at this university?",
-    "expected_answer": "I don't know (the documents do not say).",
-    "source": null,
-    "keywords": []
-  },
-  {
-    "id": "q8",
-    "question": "How much does one transcript cost when requested from outside Dhahran?",
-    "expected_answer": "SAR 11.50 per transcript, including VAT.",
-    "source": "32_Transcripts_From_Outside_Dhahran",
-    "keywords": [
-      "11.50|11.5"
-    ]
-  },
-  {
-    "id": "q9",
-    "question": "What is the last day to drop a course without a permanent record?",
-    "expected_answer": "Tuesday 1 September 2026 (adding courses ended on 23 August).",
-    "source": "tool:get_deadline",
-    "keywords": [
-      "September 1|Sept. 1|Sep. 1|Sept 1|Sep 1|1 September|1st of September|2026-09-01"
-    ]
-  },
-  {
-    "id": "q10",
-    "question": "When is the course withdrawal deadline?",
-    "expected_answer": "Thursday 3 December 2026 (withdrawal from all courses with a W).",
-    "source": "tool:get_deadline",
-    "keywords": [
-      "3",
-      "December|Dec"
-    ]
+    "id": "m5",
+    "question": "The total print cost is 20 SAR and the sale price is 50 SAR. What is the profit?",
+    "expected_answer": "30.00 SAR profit before other excluded costs.",
+    "source": "tool:calculate_profit",
+    "keywords": ["30.00|30 SAR|30 riyals"]
   }
 ]

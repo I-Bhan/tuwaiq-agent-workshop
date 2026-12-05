@@ -1,7 +1,7 @@
 """
 tool_format_test.py - which tool-call format does a model follow reliably? (instructor tool)
 
-Asks 10 questions: 7 need a tool (calculator or deadline lookup), 3 need no tool.
+Asks 10 questions: 7 need a tool (calculator or print cost), 3 need no tool.
 Each question is tried with three formats:
   json      plain JSON in the reply, described in words
   json_ex   the same, plus 3 short examples   <- the format our agent uses
@@ -25,14 +25,14 @@ from openai import OpenAI  # noqa: E402
 
 load_dotenv()
 
-RULES = ("You are a helpful assistant for students. Never do arithmetic in your head: use the calculator tool. "
-         "For any question about a deadline or date, use the get_deadline tool. "
+RULES = ("You are Maker Agent, a 3D printing assistant. Never do arithmetic in your head: use the calculator tool. "
+         "For filament cost questions, use the calculate_print_cost tool. "
          "Only use a tool when the question really needs it; for greetings or thanks, just answer.")
 JSON_FORMAT = """
 
 Tools:
 - calculator(expression: str): evaluate an arithmetic expression.
-- get_deadline(name: str): look up the date of a named deadline or event and how many days are left.
+- calculate_print_cost(weight_g: float, spool_weight_g: float, spool_price: float): calculate filament cost.
 
 Reply with ONE JSON object and nothing else.
 To use a tool: {"tool": "<tool name>", "args": {...}}
@@ -42,8 +42,8 @@ EXAMPLES = """
 Examples:
 Question: What is 12 * 7?
 Reply: {"tool": "calculator", "args": {"expression": "12 * 7"}}
-Question: When does registration open?
-Reply: {"tool": "get_deadline", "args": {"name": "registration opens"}}
+Question: What is the filament cost for a 25 g part from a 1000 g spool costing 80 SAR?
+Reply: {"tool": "calculate_print_cost", "args": {"weight_g": 25, "spool_weight_g": 1000, "spool_price": 80}}
 Question: Hello!
 Reply: {"answer": "Hello! How can I help you?"}"""
 NATIVE_TOOLS = [
@@ -51,24 +51,24 @@ NATIVE_TOOLS = [
         "name": "calculator", "description": "Evaluate an arithmetic expression, e.g. '12 * (3 + 4)'.",
         "parameters": {"type": "object", "properties": {"expression": {"type": "string"}}, "required": ["expression"]}}},
     {"type": "function", "function": {
-        "name": "get_deadline", "description": "Look up the date of a named deadline or event and how many days are left.",
-        "parameters": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}}},
+        "name": "calculate_print_cost", "description": "Calculate the filament cost of a 3D print.",
+        "parameters": {"type": "object", "properties": {"weight_g": {"type": "number"}, "spool_weight_g": {"type": "number"}, "spool_price": {"type": "number"}}, "required": ["weight_g", "spool_weight_g", "spool_price"]}}},
 ]
 
 # (question, the tool it should call; None = answer directly)
 CASES = [
     ("What is 1234 * 5678?", "calculator"),
-    ("The late fee is 50 SAR per week. How much is it for 7 weeks?", "calculator"),
+    ("A print takes 4 hours and another takes 3 hours. How many hours total?", "calculator"),
     ("What is 15% of 2400?", "calculator"),
     ("Add 3.75, 4.5 and 12.25.", "calculator"),
-    ("When is the add/drop deadline?", "get_deadline"),
-    ("How many days are left until the final exam?", "get_deadline"),
-    ("What's the deadline for the scholarship application?", "get_deadline"),
+    ("What is the filament cost for a 25 g part from a 1000 g spool costing 80 SAR?", "calculate_print_cost"),
+    ("What does 40 g of filament cost if a 1000 g spool is 100 SAR?", "calculate_print_cost"),
+    ("Estimate filament cost for an 80 g print using a 750 g spool priced at 75 SAR.", "calculate_print_cost"),
     ("Hi! Who are you?", None),
     ("Say thank you in Arabic.", None),
     ("Thanks, that's all.", None),
 ]
-REQUIRED_ARG = {"calculator": "expression", "get_deadline": "name"}
+REQUIRED_ARG = {"calculator": "expression", "calculate_print_cost": "weight_g"}
 
 
 def ask(client, model, options, fmt, question):

@@ -1,5 +1,5 @@
 """
-chat_server.py - a web chat for asking questions about KFUPM documents.
+chat_server.py - the Maker Agent web API and chat server.
 
     python chat_server.py            then open http://localhost:8000
 
@@ -16,6 +16,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import agent
 import config
 import rag
+import diagnostic_session
+import visual_diagnostics
+import printer_map
 
 DIST = config.ROOT / "frontend" / "dist"  # the built React app
 PORT = int(os.environ.get("PORT", "8000"))
@@ -58,6 +61,41 @@ class ChatHandler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_POST(self):
+        if self.path in ("/api/printer-map", "/api/printer-map/source"):
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                if length <= 0 or length > 16384:
+                    return self._send_json(413, {"error": "Invalid map request size."})
+                body = json.loads(self.rfile.read(length))
+                if self.path.endswith("/source"):
+                    result = printer_map.source_excerpt(body.get("component_id"), body.get("language", "en"))
+                else:
+                    result = printer_map.build_map(body)
+                return self._send_json(200, result)
+            except (ValueError, TypeError) as error:
+                return self._send_json(400, {"error": str(error)})
+            except Exception:
+                return self._send_json(502, {"error": "Printer map sources are unavailable."})
+        if self.path == "/api/visual-diagnosis":
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                if length <= 0 or length > 7 * 1024 * 1024:
+                    return self._send_json(413, {"error": "Image must be under 5 MB."})
+                body = json.loads(self.rfile.read(length))
+                return self._send_json(200, visual_diagnostics.analyze(body))
+            except (ValueError, TypeError) as error:
+                return self._send_json(400, {"error": str(error)})
+            except Exception:
+                return self._send_json(502, {"error": "Image analysis is unavailable. Check the API configuration and try again."})
+        if self.path == "/api/diagnosis":
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                if length > 16384:
+                    return self._send_json(413, {"error": "request too large"})
+                body = json.loads(self.rfile.read(length) or b"{}")
+                return self._send_json(200, diagnostic_session.evaluate(body))
+            except (ValueError, TypeError) as error:
+                return self._send_json(400, {"error": str(error)})
         if self.path != "/api/chat":
             return self._send_json(404, {"error": "not found"})
         try:
@@ -65,6 +103,9 @@ class ChatHandler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length) or b"{}")
             question = str(body.get("question", "")).strip()
             history = body.get("history") or []
+            language = body.get("language", "en")
+            if language not in ("ar", "en"):
+                return self._send_json(400, {"error": "invalid language"})
         except (ValueError, TypeError):
             return self._send_json(400, {"error": "bad JSON"})
         if not question:
@@ -72,7 +113,7 @@ class ChatHandler(BaseHTTPRequestHandler):
 
         with _lock:
             try:
-                result = agent.run_agent(question, history=history)
+                result = agent.run_agent(question, history=history, language=language)
             except Exception as e:  # e.g. missing API key: show it in the chat instead of crashing
                 return self._send_json(500, {"error": f"{type(e).__name__}: {e}"})
 
@@ -90,5 +131,5 @@ class ChatHandler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     print(f"Building the index for {config.CORPUS_DIR} (first run downloads the embedding model) ...")
     rag.get_store()
-    print(f"KFUPM chat ready: http://localhost:{PORT}  (Ctrl+C to stop)")
+    print(f"Maker Agent ready: http://localhost:{PORT}  (Ctrl+C to stop)")
     ThreadingHTTPServer(("127.0.0.1", PORT), ChatHandler).serve_forever()

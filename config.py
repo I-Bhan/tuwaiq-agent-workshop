@@ -10,15 +10,21 @@ ROOT = Path(__file__).resolve().parent  # the project folder (where this file is
 # ------------------------------------------------------------
 # "groq", "gemini", "openrouter" or "local" (a small open model run by Ollama)
 # Default: OpenRouter, using DeepSeek. See the "openrouter" entry below.
-LLM_PROVIDER = "openrouter"
+LLM_PROVIDER = "openai"
 
 # All providers speak the same "OpenAI-compatible" API, so switching provider
 # only changes the address (base_url), the model name and which key to use.
 # "options" are extra settings sent with every request to that provider.
 PROVIDERS = {
+    "openai": {
+        "base_url": "https://api.openai.com/v1",
+        "model": "gpt-4.1-mini",
+        "key_name": "OPENAI_API_KEY",
+        "options": {"temperature": 0},
+    },
     "groq": {
         "base_url": "https://api.groq.com/openai/v1",
-        "model": "openai/gpt-oss-20b",              # or "openai/gpt-oss-120b" (smarter, slower)
+        "model": "gpt-4.1-mini",              # or "openai/gpt-oss-120b" (smarter, slower)
         "key_name": "GROQ_API_KEY",
         "options": {"temperature": 0, "reasoning_effort": "low"},  # gpt-oss thinks first; "low" = think briefly
     },
@@ -59,20 +65,13 @@ MAX_OUTPUT_TOKENS = 800      # longest reply we accept (models that "think" firs
 # ------------------------------------------------------------
 # 2. Documents and search  (Session 3)
 # ------------------------------------------------------------
-# The same 34 KFUPM documents come in three folders (see data/README.md). Pick one:
-#   data/kfupm_raw         the default, used in the slides: one plain-text dump, no headings, lists or paragraphs
-#   data/kfupm_structured  the same information as Markdown: one "## heading" section per complete rule
-#                          (best with CHUNK_BY_SECTION = True)
-#   data/kfupm_pdf         the original PDFs
-# Or set the CORPUS_DIR environment variable, e.g. CORPUS_DIR=data/kfupm_structured, without editing this file.
+# Maker_Data contains the 3D printing references used by the site's RAG search.
+# Set CORPUS_DIR to another folder to evaluate a different document collection.
 import os
 CORPUS_DIR = ROOT / os.environ.get("CORPUS_DIR", "Maker_Data")
-DEADLINES_FILE = ROOT / "data" / "deadlines.csv"   # the table behind the get_deadline tool
 
-# Small (90 MB) and fast, English only. It reads at most 256 tokens per chunk (about 130 words of our
-# documents); the rest of a longer chunk is not searched.
-# For Arabic documents use "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2" (470 MB).
-EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+# OpenAI embeddings are used for both English and Arabic documents. The vectors are normalized in rag.py.
+EMBEDDING_MODEL = "text-embedding-3-small"
 
 CHUNK_SIZE = 120             # words per chunk (about one paragraph)
 CHUNK_OVERLAP = 20           # words shared by two neighbouring chunks

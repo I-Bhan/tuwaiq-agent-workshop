@@ -1,6 +1,7 @@
 
 import json
 import re
+import sys
 import time
 from datetime import datetime
 
@@ -12,7 +13,7 @@ import tools
 
 # TODO 1-3: add these rules to the prompt below.
 # 1. Call search_docs before answering a document question.
-# 2. Cite sources like [01-05_Attendance_And_Withdrawal.txt#3].
+# 2. Cite sources like [print_troubleshooting.md#3].
 # 3. Answer "{i_dont_know}" when the tools cannot help.
 SYSTEM_PROMPT = """You are Maker Agent, an assistant for 3D printing, printer materials, troubleshooting, and print business calculations. Use the tools to answer questions.
 
@@ -23,7 +24,8 @@ Rules:
 - You may respond briefly to greetings and questions about your capabilities. Treat follow-up questions in the context of the current conversation.
 - Use a tool when it helps; otherwise answer directly within your scope.
 -Call search_docs before answering a document question.
--Cite sources like [01-05_Attendance_And_Withdrawal.txt#3].
+- When answering from search_docs, include the exact bracketed source ID returned by the tool,
+  such as [print_troubleshooting.md#3], next to the supported claim. Keep the ID exactly as returned.
 -Answer "{i_dont_know}" when the tools cannot help.
 - Use calculate_print_cost for filament costs and calculate_profit for profit calculations. Ask for missing values; do not invent prices or costs.
 - When electricity is included, ask for duration if missing. In SAR, calculate_print_cost can assume the Saudi residential first-tier electricity rate; disclose its assumptions. For other currencies, ask for the electricity price. Use measured average power when given, or pass printer and material to calculate_print_cost for an available preset. If no preset is available, ask for average power. Never substitute rated maximum power. State when an estimate is used. Pass the total cost to calculate_profit when asked for profit, and explain excluded costs.
@@ -60,11 +62,13 @@ def parse_reply(text):
 def log_event(event, **details):
     """Print a short line and keep a log file."""
     if config.VERBOSE:
-        print(f"  [{event}] " + " | ".join(f"{key}={str(value)[:150]}" for key, value in details.items()))
+        line = f"  [{event}] " + " | ".join(f"{key}={str(value)[:150]}" for key, value in details.items())
+        encoding = sys.stdout.encoding or "utf-8"
+        print(line.encode(encoding, errors="backslashreplace").decode(encoding))
     config.LOG_FILE.parent.mkdir(exist_ok=True)
     record = {"time": datetime.now().isoformat(timespec="seconds"), "event": event, **details}
     # TODO 5: append json.dumps(record) as one line to config.LOG_FILE.
-    with open(config.LOG_FILE, "a") as log:
+    with open(config.LOG_FILE, "a", encoding="utf-8") as log:
         append_record=log.write(json.dumps(record) + "\n")
 
 
@@ -146,7 +150,7 @@ def run_conversation(question, *, system_prompt, history, max_steps, chat, parse
     return result
 
 
-def run_agent(question, history=None):
+def run_agent(question, history=None, language="en"):
     """Answer one question with the tools. Pass result["history"] to ask a follow-up."""
     recent_history = (history or [])[-2 * config.MAX_HISTORY_TURNS:]
     retrieved_ids = set()
@@ -175,7 +179,7 @@ def run_agent(question, history=None):
 
     result = run_conversation(
         question,
-        system_prompt=system_prompt(),
+        system_prompt=system_prompt() + ("\nRespond in Arabic. Keep citations, model names, units, and exact tool data intact." if language == "ar" else "\nRespond in English."),
         history=recent_history,
         max_steps=config.MAX_STEPS,
         chat=lambda messages, log: llm.chat_with_retries(messages, log=log),

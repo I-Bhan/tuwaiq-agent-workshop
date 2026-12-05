@@ -88,8 +88,6 @@ providers' official docs and the T1 research.
 | Symptom | Cause | Fix | Time limit |
 |---|---|---|---|
 | `Skipped 1 file(s) this loader cannot read: …` | The loader reads only `.txt`, `.md` and `.pdf` | Convert the file to `.txt` or `.pdf` (or extend `rag.read_file`, as in Session 5) | 10 min |
-| `get_deadline` says `The date of '…' in deadlines.csv is not a valid YYYY-MM-DD date.` | A date typed like `17/12/2026`, often by Excel | Write dates as `2026-12-17` in `deadlines.csv` (or extend `tools.parse_date`, as in Session 5) | 5 min |
-| `get_deadline` says `No deadline called '…'` | The name in the question is not exactly the name in `deadlines.csv` | Use the exact name, or make `tools.find_deadline` match similar names (Session 5) | 5 min |
 | `UnicodeDecodeError: 'utf-8' codec can't decode …` when loading documents | The file was saved in another encoding (e.g. Arabic Windows-1256) | Open it and save it again as **UTF-8** | 5 min |
 | `UnicodeEncodeError: 'charmap' codec can't encode …` when printing on Windows **(seen)** | The Windows console uses an old code page (cp1256 on Arabic Windows) | Run with `python -X utf8 …`, or set the environment variable `PYTHONUTF8=1` | 2 min |
 | Tables or footnote marks like `[4]` from PDFs appear in answers | PDF text keeps the document's footnote marks | Harmless. Our citations look like `[file.txt#3]`, so they cannot be confused | n/a |
@@ -98,6 +96,5 @@ providers' official docs and the T1 research.
 
 | Symptom | Cause | Fix | Time limit |
 |---|---|---|---|
-| `make_main.py --check` says `differs: data/deadlines.csv` **(seen)** | Windows line endings (CRLF) on disk, e.g. from Python's csv writer; git stores LF | Fixed: `make_main.py` reads files from the commit. Run `git checkout -- <file>` to tidy the working copy | n/a |
 | `make_main.py`: `SOLUTION START without SOLUTION END` (or the reverse) | Unbalanced markers in a `.py` file or notebook cell | Fix the markers; `python tests/test_make_main.py` checks every file | 5 min |
 | A student's `git checkout origin/solutions -- rag.py` fails with "pathspec … did not match" | Run outside the project folder, or the clone has no `origin/solutions` | In Colab, run cell 1 first (it goes into the project folder). Check with `!git branch -a` | 5 min |

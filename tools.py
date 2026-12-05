@@ -11,16 +11,15 @@ The registry (TOOLS) lists every tool with a description and its arguments, so w
   2. check each request before running it -> validate_call()
   3. run it                           -> run_tool()
 
-Tools here: search_docs (Session 3 as a tool), calculator and get_deadline. The shared
+Tools here include document search, print cost and profit calculators, material guidance,
+and print troubleshooting. The shared
 conversation loop lives in agent.py and calls the registry helpers defined here.
 """
 import ast
-import csv
 import json
 import math
 import operator
 import re
-from datetime import date, datetime
 
 import answer
 import config
@@ -64,43 +63,6 @@ def calculator(expression):
     return round(result, 6) if isinstance(result, float) else result
 
 
-# ---------------------------------------------------------------- tool 3: deadline lookup
-def load_deadlines():
-    """Read data/deadlines.csv (config.DEADLINES_FILE): {name: row}, each row with 'date' and 'note'."""
-    with open(config.DEADLINES_FILE, encoding="utf-8") as f:
-        return {row["name"]: row for row in csv.DictReader(f)}
-
-
-def find_deadline(name, deadlines):
-    """The deadline called `name`, ignoring upper/lower case ("final exams begin" finds
-    "Final exams begin"), or None if there is none."""
-    for known in deadlines:
-        if known.lower() == name.strip().lower():
-            return known
-    return None
-
-
-def parse_date(text):
-    """Read a date written as YYYY-MM-DD, e.g. 2026-11-26."""
-    return datetime.strptime(text, "%Y-%m-%d").date()
-
-
-def get_deadline(name):
-    """Find a deadline by name and say how many days are left."""
-    deadlines = load_deadlines()
-    found = find_deadline(name, deadlines)
-    if found is None:
-        return f"No deadline called '{name}'."
-    row = deadlines[found]
-    try:
-        day = parse_date(row["date"])
-    except ValueError:
-        return f"The date of '{found}' in deadlines.csv is not a valid YYYY-MM-DD date."
-    days_left = (day - date.today()).days
-    note = f" {row['note']}." if row.get("note") else ""
-    return f"{row['name']}: {day:%A %d %B %Y} ({days_left} days from today).{note}"
-
-
 def calculate_print_cost(weight_g, spool_weight_g, spool_price,
                          print_hours=None, average_watts=None, electricity_price_per_kwh=None,
                          printer=None, material=None):
@@ -117,10 +79,7 @@ def calculate_print_cost(weight_g, spool_weight_g, spool_price,
                 "Electricity, waste, and other costs are not included.")
     price_note = ""
     if electricity_price_per_kwh is None and print_hours is not None:
-        electricity_price_per_kwh = 0.21 if date.today() >= date(2027, 1, 1) else 0.18
-        price_note = (f" Assumed Saudi residential first-tier electricity rate: {electricity_price_per_kwh:.2f} "
-                      "SAR/kWh, excluding VAT and fixed charges. Actual tariff depends on consumption and customer category; "
-                      "provide your own rate to change the estimate.")
+        raise ValueError("Provide electricity_price_per_kwh to estimate electricity cost; no tariff is assumed.")
     estimate_note = ""
     if average_watts is None and printer and material:
         name = " ".join(printer.lower().replace("-", " ").split())
@@ -196,7 +155,8 @@ def diagnose_print_issue(printer, material, issue):
         return {"status": "unknown", "message": "No relevant troubleshooting evidence found. Ask for more detail.", "sources": []}
     store = rag.get_store()
     hits = rag.search(store, f"3D printing {topic} troubleshooting causes and checks", k=len(store["chunks"]))
-    hits = [hit for hit in hits if hit["source"] == "print_troubleshooting.md"
+    relevant_sources = {"print_troubleshooting.md", "visual_fault_guide.md"}
+    hits = [hit for hit in hits if hit["source"] in relevant_sources
             and topic in hit["text"].lower()][:config.TOP_K]
     if not hits:
         return {"status": "unknown", "message": "No relevant troubleshooting evidence found. Ask for more detail.", "sources": []}
@@ -236,14 +196,9 @@ TOOLS = {
         "description": "Work out an arithmetic expression, e.g. '12 * (3 + 4)'.",
         "args": {"expression": str},
     },
-    "get_deadline": {
-        "function": get_deadline,
-        "description": "Look up the date of a named deadline or event, and how many days are left.",
-        "args": {"name": str},
-    },
     "calculate_print_cost": {
         "function": calculate_print_cost,
-        "description": "Calculate filament cost. For electricity include print_hours and measured average_watts, or printer and material for an available preset. If omitted, electricity price defaults to an assumed Saudi residential first-tier rate in SAR, excluding VAT and fixed charges; disclose the assumption and use only when spool_price is in SAR. For other currencies ask for electricity_price_per_kwh. A1 PLA at 220 V has a 95 W estimate; other combinations need average_watts. Waste is excluded.",
+        "description": "Calculate filament cost. For electricity include print_hours and measured average_watts, or printer and material for an available preset, and always ask for electricity_price_per_kwh in the same currency per kWh. No electricity tariff is assumed. A1 PLA at 220 V has a 95 W estimate; other combinations need average_watts. Waste and other costs are excluded.",
         "args": {"weight_g": float, "spool_weight_g": float, "spool_price": float},
         "optional_args": {"print_hours": float, "average_watts": float, "electricity_price_per_kwh": float, "printer": str, "material": str},
     },

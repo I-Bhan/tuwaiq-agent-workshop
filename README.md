@@ -1,246 +1,104 @@
-# Build Your Own AI Harness: RAG that answers from your documents
+# Maker Agent
 
-Base code for the Tuwaiq Club workshop: 5 sessions, ~75% hands-on, Google Colab first.
-Students build **one** project across the sessions: an agent that answers questions from a set of
-documents, cites its sources, calls tools, and says "I don't know" when the documents don't say.
+Maker Agent is a bilingual assistant for people who use 3D printers. It helps users inspect print problems, look up material guidance, and estimate printing costs and profit.
 
-The project has two layers:
+## What it can do
 
-* **The RAG system** (`rag.py`, `answer.py`, `tools.py`, `llm.py`) is the target. It loads the
-  documents, searches them, and turns the best passages into an answer with citations.
-* **The Q&A agent** (`agent.py`, Sessions 1-2) is the workflow you complete: `tools.py` supplies the
-  shared loop, and the agent supplies its prompt, tools, and student TODO hooks.
-* **The coding harness** (`harness.py`, Session 3) is given complete. You ask it, in plain English, to
-  build the empty functions of the RAG system, and you check what it wrote.
-* **The shared conversation loop** (`agent.py`) handles the common JSON/tool-call cycle;
-  each agent keeps its own tools, limits, and workflow policies. The Q&A TODO hooks remain in `agent.py`.
+- **Visual inspection:** upload a JPEG, PNG, or WebP image (up to 5 MB) to receive visible observations, possible issues, safe checks, uncertainties, and approximate image regions when the model can localize evidence.
+- **Guided troubleshooting:** answer short questions for stringing, bed adhesion, under-extrusion, warping, and layer shifting. The report separates user-reported answers from unverified causes.
+- **Knowledge search:** retrieve passages from the documents in `Maker_Data` and cite their source in chat.
+- **Cost and production estimates:** estimate filament and optional electricity costs, production totals, profit, and margin. Inputs must use the same currency; omitted costs such as waste and labor are called out.
+- **Arabic and English:** switch language and text direction. New requests use the selected language; older conversations and saved reports retain their original content.
+- **Saved reports:** completed diagnostic reports can be saved in this browser and reopened. The report text is saved locally; uploaded photos are not retained.
+- **Smart Printer Map:** an illustrative, selectable K1C 3D schematic with ten component cards, safe checks, source links, and states derived from structured visual categories and guided answers. Explicit user check marks can be saved with a diagnostic report. The map has no live printer connection and does not confirm damage or health.
 
-By the end you have a personalized harness tuned for RAG: it retrieves before it answers, cites
-the chunks it used, refuses to guess, and logs every step so you can see why it failed.
+## Run locally on Windows
 
-Plain Python, no LangChain or LlamaIndex, so every mechanism is visible.
+Create a virtual environment, install the Python dependencies, and copy `.env.example` to `.env`. Put your OpenAI key in `.env` locally; never commit or share that file.
 
-## Quick start
-
-**In Colab (students):** open `notebooks/00_setup.ipynb` in Colab and run the cells top to bottom.
-It downloads this repo, checks your API key (from Colab Secrets) and runs the smoke test.
-
-**On a laptop** (Python 3.14; Colab uses Python 3.13):
-
-```bash
-git clone https://github.com/1Baleid/tuwaiq-agent-workshop.git tuwaiq && cd tuwaiq
+```powershell
 python -m venv .venv
-.venv\Scripts\activate                 # Windows   (macOS/Linux: source .venv/bin/activate)
-python -m pip install -r requirements.txt
-copy .env.example .env                 # macOS/Linux: cp .env.example .env   then set OPENROUTER_API_KEY
-python scripts/smoke_test.py
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+Copy-Item .env.example .env
 ```
 
-## What is where
+In one terminal, start the backend:
 
-| File | Session | What it does |
-|---|---|---|
-| `config.py` | all | **Every setting**, including the one LLM switch `LLM_PROVIDER` |
-| `rag.py` | 3 | **built with the harness:** load documents → chunks → embeddings → ChromaDB index → `search_docs()` (empty functions + specification) |
-| `answer.py` | 3 | **built with the harness:** answer from the best chunks, with citations like `[1]`, or "I don't know" |
-| `harness.py` | 3 | **given complete:** the coding harness you ask to build `rag.py` and `answer.py` (see below) |
-| `tools.py` | 1–2 | the Q&A tool registry; `describe_registry()` formats either agent's tool list |
-| `agent.py` | 1–2 | the shared conversation loop plus Q&A policy and TODO hooks (7 short TODOs): prompt rules, JSON check, log, timeout, tool call |
-| `llm.py` | all | `chat()` for every provider (one OpenAI-compatible client) and `chat_with_retries()` (given complete: the harness needs it) |
-| `eval_runner.py` | 5 | runs `eval/questions.json` and shows a results table with failures flagged |
-| `data/` | | the 34 KFUPM documents in three folders: `kfupm_raw/` (plain text, default, used in the slides), `kfupm_structured/` (Markdown), `kfupm_pdf/` (originals), plus `deadlines.csv`. See `data/README.md` |
-| `notebooks/` | | `00_setup.ipynb` (pre-work) and `s5_evaluate.ipynb` (Session 5) |
-| `scripts/` | | instructor tools (table below) |
-| `docs/` | | decisions, pre-work, known errors, handovers |
-
-## Use the coding harness (`harness.py`, Session 3)
-
-In Session 3 you do not type the RAG code yourself: you ask the coding harness to build it, the way
-you would ask Claude Code or Codex. The functions in `rag.py` and `answer.py` are **empty**; each has a
-docstring (what it returns) and numbered comments (how). Together they are the specification the
-harness follows. Your job is to give it good requests, watch it work, and check what it built.
-
-**How to ask it something:** run the file with your request in quotes, from the project folder.
-
-```bash
-cd tuwaiq                                   # the project folder (cd goes into folders, not files)
-python harness.py "Which functions in rag.py are still empty? Do not change anything."
+```powershell
+$env:PORT='18793'
+.\.venv\Scripts\python.exe chat_server.py
 ```
 
-In Colab, put `!` in front: `!python harness.py "..."`.
+In another terminal:
 
-It prints every step while it works (`read_file`, `edit_file`, `run_check`, ...) and ends with its
-answer. **One request per run:** each run starts fresh and does not remember the previous one.
-`TODO (Explore)` comments in `harness.py` are discussion prompts; they do not mean the harness is
-unfinished.
-
-**One step per request works best.** A good order for Session 3:
-
-```bash
-python harness.py "Write read_file and load_documents in rag.py, then run run_check('load')"
-python harness.py "Write chunk_text and make_chunks in rag.py, then run run_check('chunks')"
-python harness.py "Write embed, numpy_search, build_index and search_docs in rag.py, then run run_check('search')"
-python harness.py "Write split_sections and chunk_by_section in rag.py, then run run_check('sections')"
-python harness.py "Write the four empty functions in answer.py, then run run_check('answer')"
+```powershell
+Set-Location frontend
+npm install
+$env:MAKER_API_URL='http://127.0.0.1:18793'
+npm run dev -- --host 127.0.0.1 --port 5174
 ```
 
-**After every request, check its work:**
+Open <http://127.0.0.1:5174/>. The backend indexes the configured knowledge folder at startup; the first start may take a little longer.
 
-* `git diff rag.py` shows exactly what it changed. Read it: can you explain each line?
-* `python scripts/smoke_test.py` runs every check yourself (PASS / FAIL / TODO).
-* `logs/harness.jsonl` has every step it took, when you need to know why it got stuck.
-* `git restore rag.py` throws its changes away, so you can try again with a better request.
+## Knowledge sources and limits
 
-**Its checks:** one per step: `load`, `chunks` (incl. the id format), `search`, `sections`, and
-`answer` for `answer.py`; `rag` runs all four `rag.py` checks. Name the check in your request. The harness may not finish until the check it ran
-after its last edit passes. What the checks do not test, it can still get wrong: that is why you read
-the diff.
+`Maker_Data/` is the default RAG corpus. It contains printer references and general troubleshooting material. `config.py` sets the OpenAI chat model, `text-embedding-3-small`, and the corpus path; `CORPUS_DIR` can override that path.
 
-**Safety:** its file tools stay inside the project, refuse to open `.env` (your key), and cannot change
-`data/` or `eval/questions.json`; it runs only `python`, `pytest` and read-only `git`. These are guard
-rails for class, not a sandbox (`python` can still do anything you can), so run it on your own copy of
-the project and read its changes before you keep them.
+`Maker_Data/visual_fault_guide.md` is a text-only reference transcribed and summarized from the user-provided *Maker Agent Visual Fault Guide*. The PDF's screenshots are not included. Its own source notes say that screenshot provenance and image licenses have not been verified. Do not redistribute those images until their original sources and licenses are checked. The guide is supporting context, not proof that a fault is present.
 
-## The Q&A agent (`agent.py`, Sessions 1–2)
+Image analysis is an estimate from one image. A highlighted region is approximate. It cannot verify hidden components, temperature, wiring, or printer settings. Guided checks are general FDM advice and may not be a manufacturer repair procedure. Follow the printer and material makers' instructions, especially for hot or powered components.
 
-`agent.py` is the Session 1–2 file you complete. The rest of the repo gives you
-the pieces: `rag.py` finds chunks, `answer.py` formats and checks citations, `tools.py` runs the
-tool calls, and `llm.py` talks to the model. `chat_server.py`, `eval_runner.py` and
-`scripts/smoke_test.py` all call `agent.run_agent()`, so keep its return contract (documented in
-the file).
+The Smart Printer Map is built from original simplified geometry, not a copied CAD assembly. `printer_map.py` validates component IDs and maps structured categories/answers to `suspected`, `needs_inspection`, `user_checked`, or `not_assessed`. `user_checked` only records the user's statement that they inspected a part. The component card can request an optional excerpt from the existing `Maker_Data` RAG index; while the semantic index is warming up, it uses local keyword search on the curated K1C notes. Card checks do not rely on free-form LLM maintenance advice. `Maker_Data/k1c_component_reference.md` lists the manufacturer references and their limits. The supplied K1 STEP/F3D assembly was not added because it is a different printer. Creality and iTakeApart images/models are linked as references and are not bundled.
 
-`agent.run_conversation()` supplies the common loop, error handling and result contract. The
-Q&A agent supplies its parser, logger, timeout and tool-execution hooks. You fill in seven TODOs:
+Cost estimates depend on the values provided. Electricity should be estimated only when a per-kWh price is supplied. These calculations can omit waste, labor, taxes, fees, and other operating costs; do not present them as a guaranteed selling price or profit.
 
-1. **Prompt rules (TODOs 1–3):** tell the model to search first, cite sources, and say
-   "I don't know".
-2. **`parse_reply()` (TODO 4):** reject a JSON object that has neither `answer` nor `tool`.
-3. **`log_event()` (TODO 5):** append one JSON line to `config.LOG_FILE`.
-4. **`run_agent()` (TODOs 6–7):** add the timeout check, then validate and run the tool call
-   and send the result back.
+## API routes
 
-Instructor notes for explaining each exercise: [docs/agent_todos.md](./docs/agent_todos.md).
+- `GET /api/health` — backend readiness and provider.
+- `POST /api/chat` — chat, RAG, and tools such as material lookup and cost calculation.
+- `POST /api/visual-diagnosis` — image inspection.
+- `POST /api/diagnosis` — one step of guided troubleshooting.
+- `POST /api/printer-map` — validated K1C component states and bilingual cards.
+- `POST /api/printer-map/source` — optional RAG excerpt for a validated component ID.
 
-A harness that is good at RAG does five things:
+## Checks
 
-* **Retrieval before generation.** The prompt tells the model to call `search_docs` first, and the
-  loop sends the retrieved chunks back as a tool result. The model never answers from memory.
-* **Citations you can check.** Each chunk has an id like `01-05_Attendance_And_Withdrawal.md#3`. The prompt asks
-  for that id after every fact; `answer.cited_sources()` keeps only ids that really exist.
-* **A real "I don't know".** `MIN_SCORE` stops weak matches before the LLM sees them, and the
-  prompt stops the LLM from filling the gap with a guess.
-* **A small context.** `TOP_K`, `MAX_HISTORY_TURNS` and `MAX_OUTPUT_TOKENS` keep each call cheap
-  and focused, so the model does not lose the question in a wall of text.
-* **A trace.** `log_event()` records every question, retry, tool call and finish. When an answer
-  is wrong, the log tells you whether retrieval, the prompt, or the model failed.
+Run the local Python feature tests and frontend build:
 
-Compare your harness with `eval/questions.json`: a change is only an improvement if it makes more
-of those questions pass without making the "I don't know" cases worse.
-
-## Settings to change on purpose ("break it, then fix it")
-
-All in `config.py`, as plain variables. Functions read them **when they run**, so in a notebook
-`config.TOP_K = 1` takes effect immediately; changing `CHUNK_SIZE` rebuilds the index automatically.
-
-| Setting | Default | Try |
-|---|---|---|
-| `CHUNK_SIZE` / `CHUNK_OVERLAP` | 120 / 20 words | 15 or 1000: search results get worse |
-| `CHUNK_BY_SECTION` | `False` | `True`: one chunk per section, labelled with its heading (the fix) |
-| `TOP_K` | 3 chunks per search | 1: answers miss facts |
-| `MIN_SCORE` | 0.55 | 0.0: off-topic questions now come with "sources", so only the LLM stands between you and a made-up answer |
-| `MAX_STEPS` | 5 LLM calls per question | 1: tool questions stop before answering |
-| `AGENT_TIMEOUT_SECONDS` / `LLM_TIMEOUT_SECONDS` | 120 / 60 | 1: watch timeouts and retries |
-| `LLM_PROVIDER` | `"openrouter"` | `"local"`: the fallback model (see below) |
-
-## Switching the LLM
-
-`LLM_PROVIDER` in `config.py` picks one entry of `PROVIDERS`: `openrouter` (default), `groq`,
-`gemini`, or `local`. Every provider uses the same OpenAI-compatible client, so nothing else changes.
-Keys come from Colab Secrets or `.env` (`OPENROUTER_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY`);
-see `docs/llm_options.md`.
-
-### OpenRouter + DeepSeek (default)
-
-1. Create a key at **https://openrouter.ai/keys**.
-2. Put it in `.env` (laptop) or Colab Secrets:
-   ```
-   OPENROUTER_API_KEY=sk-or-v1-...
-   ```
-3. Check the connection:
-   ```bash
-   python scripts/smoke_test.py --quick
-   ```
-   The LLM line should say `openrouter / deepseek/deepseek-chat replied 'OK' ...`.
-
-The `openrouter` entry in `config.py` uses `deepseek/deepseek-chat`. Swap that line for
-`deepseek/deepseek-v4.1-flash` (cheaper, 1M context) or `deepseek/deepseek-v3.2` if you prefer.
-OpenRouter is OpenAI-compatible, so `llm.py` does not change.
-
-The coding harness uses the same provider. To try another model for one run:
-```bash
-python harness.py "your task" --model deepseek/deepseek-v4.1-flash
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests
+Set-Location frontend
+npm test
+npm run build
 ```
 
-**Plan B, `local`:** a small open model (`qwen3:4b-instruct`) run by Ollama inside each student's
-own Colab. It needs a GPU runtime. `scripts/local_model.py` installs and starts it (cell "Plan B" in `00_setup.ipynb`).
+The visual-analysis tests mock the model response; they do not measure real-world vision accuracy. Validate box precision with a small, permission-cleared set of printer photos before claiming localization accuracy.
 
-**Tool-call format:** the agent asks the model to reply with plain JSON (`{"tool": ..., "args": ...}` or
-`{"answer": ...}`), not the provider's native tool-calling. That works with every provider and the local
-model, and students see the parsing and validation happen. The test is in `docs/llm_options.md`.
+## Handoff for a new Codex session / تسليم العمل
 
-## Branches: `main` (with TODOs) and `solutions`
+This section is for continuing the project from another Codex session or account. **The current work is local and uncommitted on branch `maker-agent`.** Start in `C:\work\tuwaiq`: read this README, run `git status --short`, and inspect the current files before editing. Preserve the existing changes; do not reset the working tree or replace it with the remote branch. The Git remote is named `github`. Do not commit or push unless the user asks.
 
-* **Only ever edit `solutions`.** Code that students write in a session is wrapped in markers:
+### Current implementation
 
-  ```python
-  # SOLUTION START: TODO (Session 3): cut `text` into chunks of `size` characters
-  ...working code...
-  # SOLUTION END
-  ```
+- `chat_server.py` exposes chat, image diagnosis, guided diagnosis, and health routes. `agent.py` runs the chat agent, `tools.py` contains its tool registry and cost/profit calculations, `rag.py` indexes and searches `Maker_Data/`, and `config.py` selects OpenAI for chat and `text-embedding-3-small` for embeddings.
+- `visual_diagnostics.py` asks a vision-capable model for short observations, possible causes, safe checks, uncertainties, and approximate boxes. It rejects irrelevant images, avoids treating a photo as proof, and replaces unsafe hotend-blob suggestions with curated checks.
+- `diagnostic_session.py` handles the K1C troubleshooting questions for stringing, bed adhesion, under-extrusion, warping, and layer shifting. Its report distinguishes user answers from possible and unverified causes and includes sources.
+- `Maker_Data/visual_fault_guide.md` is a text-only reference derived from the user-provided PDF. It is cited in relevant diagnostic reports. The PDF images have **not** been copied into the repository; their original source and license still need verification.
+- `frontend/src/App.jsx`, `frontend/src/i18n.js`, and `frontend/src/styles.css` provide the bilingual UI, light/dark themes, image upload, guided flow, chat, and report views. `frontend/src/reportStorage.js` saves report text in this browser's local storage; changing browsers or clearing site data removes that local copy. Uploaded images are not saved with reports.
+- `harness.py` is the original workshop coding harness. It is not the runtime for the website's diagnosis or chat. Preserve it when changing the product agent or RAG.
+- The old workshop document copies, university deadline data, and university evaluation notebook were removed. `eval/questions.json` now uses Maker Agent questions and `Maker_Data/` sources; `scripts/smoke_test.py` checks the Maker print cost tool instead of the old deadline tool.
 
-  On `main` the block becomes that TODO comment plus `raise NotImplementedError(...)`. Add a
-  `# SOLUTION ELSE` part (commented-out lines) when `main` must still run, e.g. "no retries yet".
-  Markers work in `.py` files and in notebook code cells.
-* **Regenerate `main`** after committing on `solutions`: `python scripts/make_main.py`.
-  `python scripts/make_main.py --check` fails if `main` has drifted. `--show rag.py` previews one file.
-* **Two repos:** the team repo (this one, with internal docs) and the student repo that participants clone.
-  `python scripts/publish_students.py` copies both branches to the student repo, minus the internal docs.
-  See `HANDOVER.md` (team repo only).
-* **Stuck student (10-minute rule):** get the working version of one file:
-  `git checkout origin/solutions -- rag.py` (in Colab: prefix with `!`).
-* On `main`, the smoke test shows unfinished exercises as **TODO**, not FAIL.
+### What has been checked
 
-## Swapping the corpus
+On 2026-12-05, `python -m unittest discover -s tests` passed 9 tests, `npm test` passed 4 tests, and `npm run build` passed. Earlier local browser checks exercised image upload through diagnosis and report retrieval, Arabic and English chat, and profit questions. The automated image tests use mocked model output, so they do not establish box accuracy or clinical/mechanical certainty on real photos.
 
-Put the new documents (`.txt`, `.md` or `.pdf`) in a new folder such as `data/campus/`, set `CORPUS_DIR`
-in `config.py`, update `data/deadlines.csv` and `eval/questions.json`, and run `python scripts/smoke_test.py`.
-For Arabic documents, also change `EMBEDDING_MODEL` (see the comment in `config.py`).
+### Best next improvement
 
-## Instructor tools
+Build a **small, repeatable evaluation set** before adding another large feature: real permission-cleared printer photos plus Arabic and English questions with expected visible observations, acceptable suspected causes, required uncertainty wording, relevant source passages, and tight regions. Run it against the current RAG and vision flow, record failures, then fix the most common retrieval, citation, or box errors. Keep the guide's unlicensed images out of that set until their rights are verified.
 
-| Command | What it does |
-|---|---|
-| `python scripts/smoke_test.py [--quick]` | is everything working? (PASS / FAIL / TODO per step) |
-| `python scripts/llm_probe.py groq gemini` | latency and tool-call check per provider |
-| `python scripts/load_test.py shared --n 30` | can one key serve N students at once? (`burst` = one student) |
-| `python scripts/tool_format_test.py local` | which tool-call format a model follows |
-| `python scripts/local_model.py` | start the local fallback model |
-| `python harness.py "task"` | the coding harness: inspect, edit and test the RAG code (`--provider` / `--model` override, `--print-prompt` shows its prompt) |
-| `python scripts/make_main.py [--check]` | build `main` from `solutions` |
-| `python scripts/publish_students.py [URL]` | copy both branches to the student repo (without internal docs) |
-| `python eval_runner.py` | run the evaluation set from a terminal |
-| `python tests/test_make_main.py` | tests for the branch generator |
+### First steps in the next session
 
-## Versions
-
-Pinned in `requirements.txt` (laptops): most versions match Google Colab's preinstalled packages
-(November 2026, Python 3.13). pandas and scikit-learn use newer versions with Python 3.14 Windows
-wheels. Dependency resolution has been checked for Python 3.13 and 3.14; Python 3.14 runtime
-testing is still needed. `requirements-colab.txt` adds only what Colab lacks (`chromadb`, `pypdf`).
-Without `chromadb`, `rag.py` falls back to plain numpy search (same results).
-
-## Docs
-
-`docs/llm_options.md` (T1) · `docs/llm_decision.md` (T2) · `docs/prework.md` · `docs/known_errors.md` · `docs/handover/`
-
-Documents: public pages of King Fahd University of Petroleum & Minerals (KFUPM); the source of every file is listed in `data/README.md`.
+1. Read `README.md`, `git status --short`, and the files relevant to the requested change. Many modified and untracked files belong to the current work; `.idea/` is present but unrelated.
+2. Keep `.env` and `.venv` local and out of Git. `.env` supplies `OPENAI_API_KEY` to the Python backend; the frontend does not need that key. Never paste the key into a prompt, log, README, or commit.
+3. Run the Windows commands above to start both servers. The knowledge index can take time on startup. Use `GET /api/health` to check backend readiness.
+4. Make a focused change, rerun the Python tests, frontend tests, and build, then check the affected user flow in the browser. Do not claim box accuracy from mocked tests alone.

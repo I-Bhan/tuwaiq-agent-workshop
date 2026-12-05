@@ -171,12 +171,12 @@ def check_rag_answer():
 def check_tools():
     import tools
     assert tools.calculator("2 + 3 * 4") == 14, "calculator('2 + 3 * 4') should be 14"
-    first_deadline = next(iter(tools.load_deadlines()))
-    assert "days" in tools.get_deadline(first_deadline), "get_deadline did not find a known deadline"
+    cost = tools.calculate_print_cost(25, 1000, 80)
+    assert "2.00" in str(cost), "calculate_print_cost did not return the expected filament cost"
     assert tools.validate_call({"tool": "calculator", "args": {"expression": "1+1"}}) is None
     if tools.validate_call({"tool": "no_such_tool", "args": {}}) is None:
         raise NotImplementedError("validate_call accepts unknown tools (TODO (Session 1))")
-    return "calculator, get_deadline and validate_call work"
+    return "calculator, print cost and validate_call work"
 
 
 def check_agent():

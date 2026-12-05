@@ -63,10 +63,10 @@ def read_file(path):
 def load_documents(folder=None):
     """Read every document in a folder.
 
-    folder: a folder path, or None for config.CORPUS_DIR (e.g. data/kfupm_raw). The documents are directly
+    folder: a folder path, or None for config.CORPUS_DIR (e.g. Maker_Data). The documents are directly
     in this folder (there is no docs/ subfolder).
     Returns: a list of dicts, one per readable file, in file-name order:
-        [{"source": "01-05_Attendance_And_Withdrawal.txt", "text": "Article Nine: ..."}, ...]
+        [{"source": "print_troubleshooting.md", "text": "Stringing appears as fine threads ..."}, ...]
     "source" is the file name only (os.path.basename), never a full path.
     """
     folder = Path(folder or config.CORPUS_DIR)
@@ -128,7 +128,7 @@ def make_chunks(documents):
 
     documents: the list from load_documents().
     Returns: a list of dicts, numbered from 0 inside each document:
-        {"id": "01-05_Attendance_And_Withdrawal.txt#0", "source": "01-05_Attendance_And_Withdrawal.txt",
+        {"id": "print_troubleshooting.md#0", "source": "print_troubleshooting.md",
          "chunk": 0, "text": "..."}
     The id MUST be exactly f"{source}#{number}" with a plain integer: the citation code only accepts ids
     like "file.txt#3" (never "file.txt#3-1").
@@ -157,9 +157,16 @@ def embed(texts):
     """Turn texts into meaning-vectors: a numpy array with one row per text, dtype float32,
     each row of length 1 (normalized), so a dot product of two rows is their cosine similarity.
 
-    texts: a list of str. Returns: np.ndarray of shape (len(texts), 384) for all-MiniLM-L6-v2.
+    texts: a list of str. Returns a normalized float32 matrix with one embedding row per input text.
     """
     name = config.EMBEDDING_MODEL
+    if name.startswith("text-embedding-"):
+        from openai import OpenAI
+        from llm import get_api_key
+        client = OpenAI(api_key=get_api_key("OPENAI_API_KEY"), timeout=config.LLM_TIMEOUT_SECONDS)
+        response = client.embeddings.create(model=name, input=texts)
+        vectors = np.asarray([item.embedding for item in sorted(response.data, key=lambda item: item.index)], dtype="float32")
+        return vectors / np.maximum(np.linalg.norm(vectors, axis=1, keepdims=True), 1e-12)
     
     if name not in _embedders:
         from huggingface_hub.utils import logging as hf_logging

@@ -44,11 +44,11 @@ def format_passages(passages):
     passages: the list from search_docs() (dicts with "source", "chunk", "text", ...).
     Returns: ONE str, the blocks joined with a blank line ("\n\n"). Each block is a header line, a new
     line, then the passage text. Numbering starts at 1:
-        [1] (source: 01-05_Attendance_And_Withdrawal.txt, chunk 0)
-        Article Nine: a student must attend ...
+        [1] (source: print_troubleshooting.md, chunk 0)
+        Stringing appears as fine threads ...
 
-        [2] (source: 32_Transcripts_From_Outside_Dhahran.txt, chunk 1)
-        Each transcript costs SAR 11.50 ...
+        [2] (source: bambu_lab_a1_combo.md, chunk 1)
+        The A1 uses 1.75 mm filament ...
     An empty list gives "".
     """
     blocks = []
@@ -98,7 +98,7 @@ def extract_citations(answer_text, passages):
     """EMPTY: find every [n] in the answer and map it back to its passage.
 
     Returns: a list of dicts, in the order the numbers first appear, each number once:
-        "... 20% [1] ... [3] ... [1]"  ->  [{"n": 1, "source": "01-05_Attendance_And_Withdrawal.txt", "chunk": 0},
+        "... fine threads [1] ... [3] ... [1]"  ->  [{"n": 1, "source": "print_troubleshooting.md", "chunk": 0},
                                            {"n": 3, "source": ..., "chunk": ...}]
     "n" is an int. A number with no passage (0, or bigger than len(passages)) is NOT in the list: print
     the warning below for it instead, because the model made it up.
@@ -195,10 +195,10 @@ def diagnose(tests=None, k=None):
 
 
 # ---------------------------------------------------------------- for the harness (tools.py, agent.py)
-# The agent cites chunk ids like [01-05_Attendance_And_Withdrawal.pdf#3] instead of passage numbers: an id stays
+# The agent cites chunk ids like [print_troubleshooting.md#3] instead of passage numbers: an id stays
 # the same across several searches, a number [2] does not.
 def format_sources(hits):
-    """Label each chunk with its id for the agent: '[01-05_Attendance_And_Withdrawal.pdf#3]\n<text>' ..."""
+    """Label each chunk with its id for the agent: '[print_troubleshooting.md#3]\n<text>' ..."""
     return "\n\n".join(f"[{hit['id']}]\n{hit['text']}" for hit in hits)
 
 

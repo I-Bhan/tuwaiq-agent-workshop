@@ -7,12 +7,12 @@ eval_runner.py - Session 5: run the evaluation set and see what fails.
 
 Each question in eval/questions.json looks like:
     {"id": "q1",
-     "question": "What is the minimum course load in a regular semester?",
-     "expected_answer": "13 credit hours",
-     "source": "01-04_The_Academic_Levels_System",  # file that holds the answer (no extension; "a|b" = either);
+     "question": "What does stringing look like on a print?",
+     "expected_answer": "Fine threads between printed features.",
+     "source": "print_troubleshooting",  # file that holds the answer (no extension; "a|b" = either);
                                             # "tool:<name>" if a tool
                                             # gives it; null if the right answer is "I don't know"
-     "keywords": ["13"]}                    # words the answer must contain; "a|b" means a OR b
+     "keywords": ["threads|strands"]}      # words the answer must contain; "a|b" means a OR b
 
 Keywords let us mark answers automatically, without paying for another LLM call.
 Run from a terminal:  python eval_runner.py
@@ -38,7 +38,7 @@ def check(result, question):
         return "i don't know" in text, not result["sources"]
     answer_ok = all(any(option.strip().lower() in text for option in keyword.split("|"))
                     for keyword in question["keywords"])
-    if source.startswith("tool:"):  # the answer must come from a tool, e.g. "tool:get_deadline"
+    if source.startswith("tool:"):  # the answer must come from a tool, e.g. "tool:calculate_print_cost"
         return answer_ok, source.removeprefix("tool:") in result["tools_used"]
     # "x.md#3" -> "x": the .pdf, .md and .txt copies of a document count as the same document
     cited_files = {Path(source_id.split("#")[0]).stem for source_id in result["sources"]}
