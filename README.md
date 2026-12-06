@@ -76,7 +76,7 @@ The visual-analysis tests mock the model response; they do not measure real-worl
 
 ## Handoff for a new Codex session / تسليم العمل
 
-This section is for continuing the project from another Codex session or account. **The current work is local and uncommitted on branch `maker-agent`.** Start in `C:\work\tuwaiq`: read this README, run `git status --short`, and inspect the current files before editing. Preserve the existing changes; do not reset the working tree or replace it with the remote branch. The Git remote is named `github`. Do not commit or push unless the user asks.
+This section is for continuing the project from another Codex session or account. The project is published at `I-Bhan/maker-agent-3d` on `main` and at `I-Bhan/tuwaiq-agent-workshop` on `maker-agent`. Start in `C:\work\tuwaiq`: read this README, run `git status --short`, and inspect the current files before editing. Preserve any new local changes. In this checkout, the Git remote named `github` points to `I-Bhan/tuwaiq-agent-workshop`. Do not commit or push unless the user asks.
 
 ### Current implementation
 
@@ -98,7 +98,7 @@ Build a **small, repeatable evaluation set** before adding another large feature
 
 ### First steps in the next session
 
-1. Read `README.md`, `git status --short`, and the files relevant to the requested change. Many modified and untracked files belong to the current work; `.idea/` is present but unrelated.
+1. Read `README.md`, `git status --short`, and the files relevant to the requested change. `.idea/` may be present locally but is unrelated to the project.
 2. Keep `.env` and `.venv` local and out of Git. `.env` supplies `OPENAI_API_KEY` to the Python backend; the frontend does not need that key. Never paste the key into a prompt, log, README, or commit.
 3. Run the Windows commands above to start both servers. The knowledge index can take time on startup. Use `GET /api/health` to check backend readiness.
 4. Make a focused change, rerun the Python tests, frontend tests, and build, then check the affected user flow in the browser. Do not claim box accuracy from mocked tests alone.
